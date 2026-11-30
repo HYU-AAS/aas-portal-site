@@ -1,96 +1,99 @@
 # 시맨틱ID 검색 효율성 개선 도구
 
-Windows PC에서 ECLASS 속성 후보를 검색하고 정의·단위·적용 조건을 비교하여 IRDI를 선정하는 도구입니다. 단일 검색, 엑셀 일괄 검색, 한국어 참고 번역, 확정 이력 관리를 지원합니다.
+Windows PC에서 ECLASS 사전을 검색하고 후보의 정의와 적용 조건을 비교하여 IRDI를 선정하는 도구입니다. 단일·엑셀·음성·문장 입력과 AASX에서 읽어 온 항목의 일괄 검색을 지원합니다.
 
-**버전 1.0 · Windows 64비트 · 시험 배포 · 2026-10-30 업데이트**
+**버전 1.0 · 배포 갱신 2026-11-30 · EXE 빌드 2026-11-07 · Windows 64비트 시험 배포**
 
-## 자료 목록
+## 다운로드
 
-| 자료 | 링크 |
-|---|---|
-| 발표자료 · 편집 가능한 PPT 원본 | [시맨틱ID 검색 효율성 개선도구.pptx](시맨틱ID_검색_효율성_개선도구.pptx) |
-| 도움말 | [도움말.html](도움말.html) — 다운로드하여 브라우저에서 열기 |
-| 엑셀 입력 예제 | [검색항목_예제.xlsx](검색항목_예제.xlsx) |
-| 실행 파일·모델·사전 | 아래 다운로드 표 또는 [버전 1.0 배포 페이지](https://github.com/HYU-AAS/aas-portal-site/releases/tag/semantic-finder-v1.0) |
-| 개발용 소스 | [소스 ZIP](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SemanticFinder-1.0-source.zip) |
-
-## 실행에 필요한 파일
-
-아래 **필수 5개 파일**을 같은 폴더에 저장합니다. 모델 분할 파일의 이름을 바꾸지 마세요.
+처음 설치할 때 아래 설치용 파일 6개를 같은 폴더에 저장하고 `Install-SemanticFinder.cmd`를 실행합니다. 설치 후 `SemanticFinder-1.0-20261130` 폴더의 **SemanticFinder.exe**를 실행합니다.
 
 | 구분 | 다운로드 | 내용 |
 |---|---|---|
-| 필수 | [실행 패키지](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SemanticFinder-1.0-windows.zip) | EXE, llama.cpp 실행 도구, 도움말, 예제, 라이선스 |
-| 필수 | [AI 모델 · 1/2](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SemanticFinder-1.0-model.part1) | Qwen3 4B Q4_K_M 분할 파일 |
-| 필수 | [AI 모델 · 2/2](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SemanticFinder-1.0-model.part2) | 위 파일과 함께 필요 |
-| 필수 | [설치 실행 파일](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/Install-SemanticFinder.cmd) | 더블클릭하여 설치 스크립트 실행 |
-| 필수 | [설치 스크립트](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/Install-SemanticFinder.ps1) | 파일 검증, 압축 해제, 모델 결합 |
-| 사전 | [ECLASS 16.0 사전 묶음](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/ECLASS-16.0-dictionaries.zip) | ADVANCED XML · ASSET XML · BASIC CSV |
-| 확인용 | [파일 해시 목록](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SHA256SUMS.txt) | SHA-256 검증값 |
+| 설치 1/6 | [실행 패키지](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SemanticFinder-1.0-windows.zip) | EXE, 언어 모델 실행 도구, 도움말, 예제, 라이선스 |
+| 설치 2/6 | [언어 모델 1/2](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SemanticFinder-1.0-model.part1) | Qwen3 4B Q4_K_M 분할 파일 |
+| 설치 3/6 | [언어 모델 2/2](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SemanticFinder-1.0-model.part2) | 위 파일과 함께 준비 |
+| 설치 4/6 | [음성 인식 패키지](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SemanticFinder-1.0-speech.zip) | Whisper large-v3-turbo Q5_0 모델과 whisper.cpp 실행 도구 |
+| 설치 5/6 | [설치 실행 파일](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/Install-SemanticFinder.cmd) | 더블클릭하여 설치 |
+| 설치 6/6 | [설치 스크립트](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/Install-SemanticFinder.ps1) | 파일 검증, 압축 해제, 언어 모델 결합 |
+| 사전 | [ECLASS 16.0 사전](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/ECLASS-16.0-dictionaries.zip) | ADVANCED XML, ASSET XML, BASIC CSV |
+| 확인용 | [SHA-256 목록](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SHA256SUMS.txt) | 배포 파일 검증값 |
+| 개발용 | [도구 소스 ZIP](https://github.com/HYU-AAS/aas-portal-site/releases/download/semantic-finder-v1.0/SemanticFinder-1.0-source.zip) | 최신 코드, 의존성 목록, 빌드 설정, 회귀 검사 |
 
-GitHub가 자동으로 표시하는 **Source code (zip)**은 이 포털 저장소의 문서 묶음이며 실행 패키지가 아닙니다.
+| 자료 | 링크 |
+|---|---|
+| 발표자료 | [편집 가능한 최신 PPT 다운로드](https://github.com/HYU-AAS/aas-portal-site/raw/refs/heads/main/tools/semantic-id-search/시맨틱ID_검색_효율성_개선도구.pptx) |
+| 도움말 | [도움말.html](도움말.html) |
+| 엑셀 입력 예제 | [검색항목_예제.xlsx](검색항목_예제.xlsx) |
+| 변경 내역 | [CHANGELOG.md](CHANGELOG.md) |
+| 전체 배포 파일 | [버전 1.0 배포 페이지](https://github.com/HYU-AAS/aas-portal-site/releases/tag/semantic-finder-v1.0) |
 
-## 처음 실행하는 순서
+최초 다운로드와 설치를 마친 뒤 검색·음성 인식·참고 번역·파일 변경은 사용자 PC에서 처리합니다. Python 설치나 API 키는 필요하지 않습니다. 설치된 EXE와 models 폴더를 함께 보관하세요.
 
-1. 필수 5개 파일을 같은 폴더에 내려받고 `Install-SemanticFinder.cmd`를 실행합니다.
-2. 스크립트가 파일을 검증하고 `SemanticFinder-1.0` 폴더를 만듭니다. 기존 폴더는 덮어쓰지 않습니다.
-3. 사전 ZIP을 원하는 위치에 압축 해제합니다. 기존에 보유한 지원 형식의 ECLASS 사전을 사용해도 됩니다.
-4. `SemanticFinder-1.0/SemanticFinder.exe`를 실행합니다. 별도 Python 설치나 API 키가 필요하지 않습니다.
-5. **가져올 자료 종류 → 전체 통합 → 사전 폴더 연결**에서 세 종류의 사전 폴더가 함께 들어 있는 `dictionaries` 폴더를 선택합니다.
-6. 현재 검색 사전에 **ADVANCED·ASSET·BASIC CSV**가 표시되는지 확인한 뒤 검색합니다. 처음 사전을 읽을 때는 시간이 걸릴 수 있습니다.
+## 사전 연결
 
-폴더 이름·경로는 자유롭게 지정할 수 있습니다. 특정 드라이브나 `sources`라는 이름은 필요하지 않습니다.
+1. 사전 ZIP을 원하는 위치에 압축 해제합니다. 보유한 지원 형식의 사전도 연결할 수 있습니다.
+2. 앱의 가져올 자료 종류에서 **전체 통합**을 선택합니다.
+3. **사전 폴더 연결**에서 ADVANCED·ASSET·BASIC 자료를 함께 담은 상위 폴더를 지정합니다.
+4. 현재 검색 사전에 실제 연결한 자료 종류가 표시되는지 확인합니다. 최초 색인 준비에는 시간이 걸릴 수 있습니다.
+
+폴더 위치와 이름은 자유롭게 지정할 수 있습니다.
 
 ```text
 원하는 저장 위치/
-├─ SemanticFinder-1.0/
+├─ SemanticFinder-1.0-20261130/
 │  ├─ SemanticFinder.exe
-│  └─ models/qwen-ko/        # 모델과 llama.cpp 실행 도구
-└─ dictionaries/
-   ├─ 1730160000enUSadvancedXML01/
-   ├─ 1730160000enUSassetXML01/
-   └─ 1730160000enUSbasicCSV01/
+│  ├─ 도움말.html
+│  └─ models/
+│     ├─ qwen-ko/       # 언어 모델과 llama.cpp
+│     └─ speech/        # 음성 모델과 whisper.cpp
+└─ dictionaries/       # 원하는 사전 폴더 이름 사용 가능
+   ├─ ADVANCED 자료/
+   ├─ ASSET 자료/
+   └─ BASIC 자료/
 ```
 
-최초 다운로드 이후 검색과 참고 번역은 PC 내부에서 처리합니다. EXE만 다른 위치로 옮기지 말고 설치된 폴더 전체를 함께 보관하세요. 앱과 사전의 다운로드 파일 및 압축 해제 결과를 함께 보관할 경우 **약 12GB 이상의 여유 공간**을 권장합니다.
+## 사용 흐름
 
-## 주요 기능
+| 작업 | 순서 |
+|---|---|
+| 단일 검색 | 항목명·전체 IRDI 입력, 필요 시 ECLASS 장비 분류와 명시 단위 선택, 후보 정의 비교 |
+| 엑셀 일괄 검색 | 예제 양식에 항목명 입력, 파일 불러오기, 조건 확인, 후보 검색과 검토 자료 저장 |
+| 음성·문장 검색 | 녹음 종료 또는 WAV 불러오기, 인식 문장과 자동 추출 항목 확인, 일괄 검색 |
+| AASX 항목 검색 | AASX 불러오기, 검색할 항목 체크, 기존 정보로 검색, 후보 검토·확정 |
+| 확정 이력 | 후보 선택, 검토자·선정 근거 기록, 확정, 원하는 이력 체크 |
+| 파일 반영 | 체크한 확정 결과와 대상 AASX 연결, 변경 규칙과 적용 위치 확인, AASX 또는 JSON 저장 |
+| 계획서 비교·검증 | 문서 선택, 추출 항목·기존 ID 대조, 독립 검색 비교, 검토 결과 HTML·Excel 내보내기 |
 
-- 한국어·영문 항목명 및 IRDI 단일 검색
-- 장비·단위·데이터형·설명 등 적용 조건 비교
-- 엑셀 목록의 일괄 검색 및 후보 비교·검토 근거·입력 정보 출력
-- 사전 원문과 한국어 참고 번역 확인
-- 사용자 검토 후 IRDI 확정, 이력 조회·내보내기·선택 기록 삭제
+AASX에서 시작한 검색은 원본 파일과 서브모델·요소 경로를 보관하여 확정 결과를 원래 위치에 적용합니다. AASX 출력은 모델과 첨부파일을 보존하고, JSON 출력은 내부 첨부파일의 File 요소를 Blob으로 변환해 내용을 담습니다. 외부 URL의 파일은 다운로드하지 않습니다. 변환할 수 없는 구조나 연결 정보는 저장 전 검사에서 확인합니다.
 
-AI는 검색어 해석과 참고 번역을 보조하며 IRDI를 생성하지 않습니다. 후보는 연결한 ECLASS 사전에서 조회합니다. 모델과 실행 도구는 `models/qwen-ko`에 함께 제공됩니다.
+단위는 발화·입력·사전에서 확인한 정보를 구분합니다. 비어 있는 단위를 임의로 채우거나 값의 단위를 자동 환산하지 않습니다. 단위가 다르면 **입력 단위와 사전 단위 차이 확인 필요**를 표시합니다. 단위 선택은 물리량·단위 표와 출처 안내를 함께 제공합니다.
 
-## 개발 진행 중인 시험 기능
-
-최신 EXE에는 개발계획서 비교·검증, 확정 결과 엑셀 내보내기, 확정 IRDI의 AASX 복사본 반영 기능이 포함되어 있습니다. 이 기능들은 개발·검증을 계속하는 시험 기능입니다. 문서 추출 결과와 실제 변경 범위를 확인한 뒤 사용하세요.
-
-- 계획서의 한국어 항목명·기존 semanticID를 추출하고 독립 검색 후보와 비교
-- 단위가 불필요한 항목과 누락된 항목을 구분하며 빈 셀을 임의 값으로 채우지 않고 검토 상태 기록
-- AASX 대상 항목 선택으로 기존 ID와 대상 파일 정보를 불러오고, 원본을 보존하는 새 파일에 확정 ID 반영
-- 저장 전후 첨부파일과 속성값·단위·데이터형 등 변경 범위 검사
+ECLASS 속성·제품 분류·구조 클래스는 입력에 따라 함께 검색합니다. 클래스는 조회·IRDI 복사를 지원하고, 확정 이력과 파일 반영은 속성에 적용합니다. 한국어 정의와 분류명은 참고 번역으로 표시합니다. 음성 인식 문장과 후보 정의를 확인한 뒤 최종 IRDI를 선정하세요.
 
 ## 기존 사용자 업데이트
 
-새 실행 패키지를 별도 폴더에 압축 해제하고 기존 `models` 폴더를 함께 준비합니다. 기존 사용자 데이터 폴더와 확정 이력은 보관하세요. AI 모델·사전 파일의 SHA-256이 기존 배포와 같으면 다시 다운로드할 필요가 없습니다. 처음 설치하는 사용자는 아래 필수 5개 파일을 모두 받으세요.
+1. 기존 앱을 종료합니다. 기존 사전·사용자 데이터 폴더는 보관합니다.
+2. 설치용 파일 6개를 준비합니다. 기존 언어 모델 분할 파일과 사전은 SHA-256이 같으면 재사용할 수 있습니다.
+3. 새 폴더에 설치합니다. 기본 사용자 데이터 위치를 사용하던 PC는 기존 데이터 위치를 계속 사용합니다.
+4. 기존 EXE 옆에 `local-data.json`이 있으면, 이전 설치 경로를 지정하여 그 데이터 위치를 이어받을 수 있습니다. PowerShell에서 다음과 같이 실행합니다.
 
-## 시험 배포 범위와 검토 사항
+```powershell
+.\Install-SemanticFinder.ps1 -PreviousInstallation 'D:\이전설치폴더'
+```
 
-- 순위는 정답 확률이 아닙니다. 후보의 정의·단위·실제 사용 목적을 검토한 뒤 최종 선정합니다.
-- 한국어 표현에 따라 적합한 후보의 순위가 낮아질 수 있습니다. 검색어를 짧게 바꾸거나 영문 항목명으로 함께 확인하세요.
-- 한국어 정의는 참고 번역이며 공식 ECLASS 번역을 대체하지 않습니다.
-- 다른 개정번호의 IRDI는 별도 식별자입니다. 계획서와 사전 버전이 다른 경우 원문을 대조합니다.
-- Windows 64비트 시험 실행 파일이며 코드 서명은 포함하지 않습니다.
+사용할 기존 데이터 폴더를 직접 지정하려면 `-DataDirectory 'D:\기존데이터폴더'`를 사용합니다. 경로는 실제 사용자 폴더로 지정하세요. 설치 스크립트는 이전 데이터 파일을 수정하지 않고 새 설치 폴더의 설정으로 해당 위치를 연결합니다.
 
-## 사전과 저장 데이터
+기본 저장 위치는 `%LOCALAPPDATA%\SemanticIDStudio`입니다. 도움말의 저장 위치에서 현재 위치를 확인할 수 있습니다. 개인 DB·처리 결과·확정 이력은 배포 파일에 포함하지 않습니다.
 
-제공 사전은 ECLASS 16.0의 ADVANCED XML·ASSET XML·BASIC CSV 자료입니다. 사전은 도구 소스와 별도의 ECLASS 저작물이며, 이 저장소에 게시되었다는 이유로 별도의 자유 이용 라이선스가 부여되는 것은 아닙니다. 제공된 원문 안내와 적용되는 ECLASS 이용 조건을 따르세요.
+## 개발용 실행
 
-사전 묶음에는 사전 파일 및 해당 배포 자료의 안내 문서만 포함합니다. 개인별 라이선스 증명서, 개발계획서, 기존 사전 DB, 검색·번역 캐시, 확정 이력은 포함하지 않습니다. 각 사용자의 검색 처리 결과와 확정 이력은 해당 PC에 생성됩니다.
+Windows x64와 Python 3.12를 기준으로 구성했습니다. 소스 ZIP을 풀고 `python -m pip install -r requirements.txt`로 의존성을 설치합니다. 설치한 앱의 `models` 폴더를 소스 옆에 준비한 뒤 `python run_app.py`로 실행합니다. EXE 빌드는 PyInstaller 설치 후 `pyinstaller SemanticFinder_v1.0.spec`으로 수행합니다. 회귀 검사는 `python -m unittest discover -s tests -p "test_*.py"`로 실행할 수 있습니다.
 
-Qwen·llama.cpp의 출처 및 라이선스는 `models/qwen-ko`, 기타 구성요소의 라이선스는 `licenses`에 있습니다.
+## 제공 자료와 이용 조건
 
-[← 공통 양식·도구](../../tool.md)
+ECLASS 사전의 권리와 적용되는 이용 조건은 원문 안내를 따릅니다. 제공 사전은 ECLASS 16.0 ADVANCED XML·ASSET XML·BASIC CSV입니다. 모델 출처와 라이선스는 models의 각 모델 폴더, 그 밖의 구성요소는 licenses에 함께 제공합니다.
+
+후보 순위와 번역은 검토 보조 정보이며, 정의·대상·사용 목적을 대조한 뒤 사용자가 확정합니다. Windows 시험 빌드의 코드 서명은 제공하지 않습니다. 계획서 추출과 자동 연결·파일 변환은 문서 구조와 모델 형식에 따라 추가 확인이 필요할 수 있습니다.
+
+[저장소의 도구 목록으로 이동](../../README.md#도구)
