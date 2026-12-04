@@ -63,12 +63,18 @@ class App:
         ttk.Entry(frm, textvariable=self.out_var).grid(row=2, column=1, sticky="ew", **pad)
         ttk.Button(frm, text="찾아보기", command=self.browse_out).grid(row=2, column=2, **pad)
 
-        ttk.Label(frm, text="※ 이미지·출력폴더를 비우면: 이미지는 계획서 옆에서 자동 탐색, 출력은 계획서 옆 \"<이름>_AAS\" 폴더.",
-                  foreground="#666").grid(row=3, column=0, columnspan=3, sticky="w", padx=8)
+        # 4) 모델 버전 (파일명 영문모델명_v0.0.0)
+        ttk.Label(frm, text="모델 버전").grid(row=3, column=0, sticky="w", **pad)
+        self.ver_var = tk.StringVar(value="0.0.1")
+        ttk.Entry(frm, textvariable=self.ver_var, width=12).grid(row=3, column=1, sticky="w", **pad)
+
+        ttk.Label(frm, text="※ 이미지·출력폴더를 비우면: 이미지는 계획서 옆에서 자동 탐색, 출력은 계획서 옆 \"<이름>_AAS\" 폴더. "
+                            "파일명은 영문모델명_v버전.aasx.",
+                  foreground="#666").grid(row=4, column=0, columnspan=3, sticky="w", padx=8)
 
         # 실행 버튼 + 상태
         bar = ttk.Frame(frm)
-        bar.grid(row=4, column=0, columnspan=3, sticky="ew", pady=(10, 4))
+        bar.grid(row=5, column=0, columnspan=3, sticky="ew", pady=(10, 4))
         bar.columnconfigure(1, weight=1)
         self.run_btn = ttk.Button(bar, text="변환 시작", command=self.start)
         self.run_btn.grid(row=0, column=0, padx=(8, 12))
@@ -80,12 +86,12 @@ class App:
         self.open_btn.grid(row=0, column=2, padx=8)
 
         # 진행 로그
-        ttk.Label(frm, text="변환 진행 로그").grid(row=5, column=0, sticky="w", padx=8)
+        ttk.Label(frm, text="변환 진행 로그").grid(row=6, column=0, sticky="w", padx=8)
         self.log = scrolledtext.ScrolledText(frm, height=18, wrap="word",
                                              font=("Consolas", 10), state="disabled",
                                              background="#111", foreground="#e0e0e0")
-        self.log.grid(row=6, column=0, columnspan=3, sticky="nsew", padx=8, pady=(2, 8))
-        frm.rowconfigure(6, weight=1)
+        self.log.grid(row=7, column=0, columnspan=3, sticky="nsew", padx=8, pady=(2, 8))
+        frm.rowconfigure(7, weight=1)
         self.log.tag_config("ok", foreground="#5ee08a")
         self.log.tag_config("err", foreground="#ff6b6b")
         self.log.tag_config("info", foreground="#7db4ff")
@@ -154,6 +160,7 @@ class App:
             return
         img = self.img_var.get().strip().strip('"') or None
         out = self.out_var.get().strip().strip('"') or None
+        ver = self.ver_var.get().strip() or "0.0.1"
         self.running = True
         self.run_btn.configure(state="disabled")
         self.open_btn.configure(state="disabled")
@@ -163,16 +170,16 @@ class App:
         self.log.delete("1.0", "end")
         self.log.configure(state="disabled")
         self._append("변환을 시작합니다...\n\n", "info")
-        t = threading.Thread(target=self._worker, args=(plan, out, img), daemon=True)
+        t = threading.Thread(target=self._worker, args=(plan, out, img, ver), daemon=True)
         t.start()
 
-    def _worker(self, plan, out, img):
+    def _worker(self, plan, out, img, ver="0.0.1"):
         old_out, old_err = sys.stdout, sys.stderr
         w = _QueueWriter(self.q)
         sys.stdout = w
         sys.stderr = w
         try:
-            summary = engine.run(plan, out, product_image=img, verbose=True)
+            summary = engine.run(plan, out, product_image=img, verbose=True, model_version=ver)
             # 출력 폴더 계산(엔진과 동일 규칙)
             stem = os.path.splitext(os.path.basename(plan))[0]
             out_dir = os.path.abspath(out or os.path.join(os.path.dirname(os.path.abspath(plan)), stem + "_AAS"))

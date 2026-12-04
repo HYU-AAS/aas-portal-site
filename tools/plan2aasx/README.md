@@ -7,7 +7,7 @@
 계획서(.hwp/.hwpx) → 매핑표(mapping.json) → AAS 참조모델(.aasx/.json/.xml) → 검증 리포트(.md/.json)
 ```
 
-현재 버전: **1.1** (2026-10-28)
+현재 버전: **1.2.2** (2026-11-23)
 
 ## 주요 기능
 
@@ -16,6 +16,8 @@
 - **IDTA 공식 템플릿 우선:** Digital Nameplate, Technical Data, Handover Documentation, Functional Safety, Predictive Maintenance, Time Series, Process Parameters는 IDTA 공식 템플릿의 구조, semanticId, ConceptDescription을 원문 그대로 씁니다.
 - **공통 서브모델 자동 채움:** 계획서에 프로퍼티 표가 없는 Nameplate, HandoverDocumentation은 공식 템플릿 요소로 채웁니다.
 - **사전 검증:** 생성한 AASX를 다시 읽어 14개 규칙(Critical, Major, Minor)으로 점검하고, Critical이 0이면 게이트 PASS로 판정합니다.
+- **지침 점검 (1.2):** 2026-11-17 점검 결과와 수정 지침의 공통 규칙(쓰임새 흐름, 이름 규칙, 형식)으로 점검하고, 제출 양식인 장비별 흐름표 초안을 만듭니다. 게이트와 별개입니다.
+- **파일명 규칙 (1.2):** 결과 파일을 `영문모델명_v0.0.0.aasx`로 씁니다.
 - **실행 기록:** 도구 버전, 입력 파일, 결과 요약을 로그 JSON으로 남깁니다.
 - **두 가지 실행 방식:** 창 프로그램(`plan2aasx.exe`, 파이썬 설치 불필요)과 명령줄(`python run.py`)을 모두 지원합니다.
 
@@ -35,6 +37,8 @@ pip install basyx-python-sdk==2.0.1 lxml
 
 ### 1. 실행 파일
 
+실행 파일은 [Releases](https://github.com/HYU-AAS/aas-portal-site/releases/tag/plan2aasx-v1.2.2)에서 받습니다. `plan2aasx_Setup.exe`는 설치형, `plan2aasx.exe`는 설치 없이 바로 실행하는 단일 파일입니다.
+
 1. `plan2aasx.exe`를 더블클릭합니다.
 2. 파일 선택 창에서 계획서를 고릅니다.
 3. 변환이 끝나면 완료 창에 결과 폴더와 게이트 판정이 나옵니다.
@@ -44,17 +48,18 @@ pip install basyx-python-sdk==2.0.1 lxml
 ### 2. 명령줄 (소스)
 
 ```
-python run.py <계획서.hwp|.hwpx> [출력폴더]
+python run.py <계획서.hwp|.hwpx> [출력폴더] [장비이미지] [--ver 0.0.1]
 ```
 
-출력 폴더를 생략하면 계획서 옆에 `<계획서 이름>_AAS` 폴더를 만듭니다.
+출력 폴더를 생략하면 계획서 옆에 `<계획서 이름>_AAS` 폴더를 만듭니다. 모델 버전은 `--ver`(창에서는 "모델 버전" 칸)로 정하며 기본은 0.0.1입니다.
 
 단계별로 따로 돌릴 수도 있습니다.
 
 ```
 python parse_plan.py <계획서.hwpx> mapping.json     # 계획서 → 매핑표
 python generate_aasx.py mapping.json out           # 매핑표 → AASX (out 폴더)
-python validate_aasx.py out/<장비명>.aasx           # AASX → 검증 리포트
+python validate_aasx.py out/<영문모델명>_v0.0.1.aasx  # AASX → 검증 리포트
+python guideline_check.py <모델.aasx>              # 이미 있는 AASX의 지침 점검만
 ```
 
 ## 출력 파일
@@ -62,8 +67,8 @@ python validate_aasx.py out/<장비명>.aasx           # AASX → 검증 리포�
 | 파일 | 설명 |
 |---|---|
 | `mapping.json` | 계획서에서 읽어 낸 중간 매핑표입니다. 결과가 이상할 때 프로그램이 계획서를 어떻게 읽었는지 확인하는 용도입니다. |
-| `<장비명>.aasx`, `.json`, `.xml` | 생성된 AAS 참조모델 |
-| `<장비명>_validation.md`, `.json` | 사전 검증 리포트 (Critical, Major, Minor, 게이트) |
+| `<영문모델명>_v0.0.1.aasx`, `.json`, `.xml` | 생성된 AAS 참조모델. 영문모델명은 계획서 장비명의 영문 표기(예: `ShipWeldingRobot`)이며, 영문 장비명이 없으면 `Equipment`가 되고 검토 필요로 표시합니다 |
+| `<영문모델명>_v0.0.1_validation.md`, `.json` | 사전 검증 리포트 (Critical, Major, Minor, 게이트), 지침 점검, 흐름표 초안 |
 | `<장비명>_<담당자>_log.json` | 실행 로그 (도구 버전, 입력, 결과) |
 
 고칠 내용이 있으면 출력 파일이나 `mapping.json`을 직접 고치지 말고, **계획서를 고친 뒤 다시 변환**합니다.
@@ -90,6 +95,22 @@ python validate_aasx.py out/<장비명>.aasx           # AASX → 검증 리포�
 
 > 이 리포트는 **사전 점검**입니다. 최종 제출 전에 KOSMO, IDTA 검증기로 한 번 더 확인하세요.
 
+## 지침 점검
+
+리포트의 "지침 점검" 칸에 나오며 게이트 판정과 별개입니다. 장비 종류와 상관없이 같은 규칙을 씁니다.
+
+| 판정 | 점검 |
+|---|---|
+| 미흡 | 장비 고유 항목이 0개이고 운전 항목도 가리키지 않는 추가 서브모델(템플릿 그대로), 기준→설정→현황→이력 완전 사슬 0개, 예지보전·KPI가 운전 항목을 하나도 가리키지 않음 |
+| 확인 필요 | 템플릿 그대로이지만 값이 운전 항목을 가리키는 추가 서브모델, 완전 사슬 1~2개, 설정에 현황 짝 없음, 현황에 이력 없음, Process Parameters의 제품·자재 항목, 판단 서브모델 없음 |
+| 정리 대상 | 쓰이지 않는 ConceptDescription |
+| 형식 수정 | 파일명 규칙, 값에 단위 혼입, 예시 값 없음, Time Series 레코드 과다, 이름 규칙(물리량 뒤에 Actual, Setpoint, Max·Min·Rated·Range), 공통 항목 이름, OD와 TS의 같은 값인데 이름이나 semanticId가 다름, 계획서의 IDTA 템플릿 버전·발행일 |
+| 참고 | 표준 사전(IDTA, ECLASS, IEC CDD)을 먼저 찾아볼 일반 물리량, 정의에 이유가 적힌 "현황 짝 없음", 정의에 영향받는 설정값이 적힌 제품·자재 항목 |
+
+- 자리는 놓인 서브모델로 정합니다: ① 기준 TD, ② 설정 PP, ③ 현황 OD, ④ 이력 TS, ⑤ 판단 예지보전·KPI.
+- 물리량은 항목 이름에서 역할 표기(Actual, Measured, Current, Setpoint, Target, Max, Min, Rated, Nominal, Range, Limit, Threshold)를 뗀 나머지입니다. 이름 규칙으로 세므로 틀릴 수 있습니다.
+- 변환기는 고칠 곳을 알려 줄 뿐, 빈 칸에 값이나 항목을 지어 넣지 않습니다.
+
 ## 변환 원칙
 
 - 요소, 값, semanticId는 **계획서에 적힌 그대로** 씁니다. 코드가 의미를 바꾸지 않습니다.
@@ -98,6 +119,12 @@ python validate_aasx.py out/<장비명>.aasx           # AASX → 검증 리포�
 - 원본 템플릿 자체의 결함 가운데 메타모델로 표현할 수 없는 두 가지(같은 언어 태그 중복, CD id 중복)만 최소한으로 처리하고 그 내용을 기록합니다.
 - 공식 요소의 semanticId에 맞는 CD가 원본에 없으면 CD를 새로 만들지 않고 원본대로 둡니다. 검증 C4는 이를 "원본 예외"로 표시합니다.
 - 실제 파일이 없는 선택(0..1, 0..*) File 요소는 빈 자리로 두지 않고 뺍니다.
+- 어떤 요소도 참조하지 않는 ConceptDescription은 넣지 않습니다. 원본 예외로 넣는 같은 idShort의 원본 CD만 남깁니다.
+- 계획서의 하이퍼링크 칸은 보이는 글자만 읽습니다.
+- 지수 표기 숫자(예: 1.0E-7)를 그대로 읽습니다(1.2.1에서 고침).
+- KPI 서브모델 템플릿 IDTA 02066 Process Variables for Manufacturing KPIs(Ver.1.0)를 공식 템플릿으로 인식합니다. 공정 변수의 ISO 22400-2 IRI와 key·currentValue·comment의 공식 IRI, 카디널리티를 원문대로 둡니다(1.2.2).
+- `PT20H`처럼 ISO 8601 기간으로 적은 값은 xs:duration이 됩니다. 같은 semanticId라도 부모에 따라 공식 자료형이 다르면 부모별 자료형을 따릅니다(1.2.2).
+- 계획서에 값이 없는 공식 템플릿 요소는 `1.0` 같은 의미 없는 값 대신 공식 요소별 대표 예시값을 넣고(예: 점검 시험 주기 8,760 h), 넣은 값을 검토 필요 목록에 모두 적습니다. 제품 분류 코드는 지어내지 않습니다.
 
 ## 변환이 멈췄을 때
 
@@ -119,6 +146,7 @@ plan2aasx/
 ├─ parse_plan.py          # 계획서(HWPX) → 매핑표
 ├─ generate_aasx.py       # 매핑표 → AASX (BaSyx)
 ├─ validate_aasx.py       # AASX → 검증 리포트
+├─ guideline_check.py     # 지침 점검, 흐름표 초안
 ├─ idta_semantics.json    # 표준 서브모델 semanticId
 ├─ ko_descriptions.json   # 공식 템플릿 요소의 한국어 설명
 ├─ plan2aasx.spec         # PyInstaller 빌드 설정

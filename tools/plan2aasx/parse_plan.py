@@ -14,7 +14,18 @@ from lxml import etree
 
 HP = '{http://www.hancom.co.kr/hwpml/2011/paragraph}'
 def q(t): return HP + t
-def _txt(e): return ''.join(e.itertext())
+def _txt(e):
+    """요소의 보이는 글자. 필드(하이퍼링크 등)의 내부 파라미터(<hp:parameters>: Command, Category 등)는 빼고 읽는다.
+    예) 하이퍼링크 셀이 '0https\\://...;1;5;0;...HWPHYPERLINK_TYPE_URL...'로 읽히던 문제."""
+    parts = []
+    def rec(x, top):
+        tag = x.tag.rsplit('}', 1)[-1] if isinstance(x.tag, str) else ''
+        if tag != 'parameters':
+            if x.text: parts.append(x.text)
+            for c in x: rec(c, False)
+        if not top and x.tail: parts.append(x.tail)
+    rec(e, True)
+    return ''.join(parts)
 
 # ---------------- valueType / unit 추론 ----------------
 _UNITS = r'(kg|mm/s2|mm/s|mm|m/s2|m/min|cm/min|cm|µm|um|deg/s|deg|°/s|°|kVA|VA|kW|W|MPa|kPa|Pa|bar|V|A|Hz|%RH|%|Cel|℃|s|h|N|cycle|rpm)'
@@ -24,6 +35,8 @@ _UNIT_FULL = re.compile(r'^\s*(-?±?\s*\d[\d,]*(?:\.\d+)?)\s*' + _UNITS + r'?\s*
 _UNIT_NORM = {'℃':'Cel','°':'deg','°/s':'deg/s','um':'um','µm':'um'}
 _DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 _DTIME = re.compile(r'^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}')
+# ISO 8601 기간(예: PT20H, PT6.2S, P1DT2H). 1.2.2: KPI 공정 변수(IDTA 02066)의 시간 값은 xs:duration
+_DUR = re.compile(r'^P(?=\d|T\d)(?:\d+Y)?(?:\d+M)?(?:\d+W)?(?:\d+D)?(?:T(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+(?:\.\d+)?S)?)?$')
 _NUMONLY = re.compile(r'^-?±?\s*\d[\d,]*(\.\d+)?$')
 _COUNT_HINT = re.compile(r'(축|axes|axis|개|ea\b|매|블레이드|blade|hand|count|번|회|대)', re.I)
 
@@ -46,6 +59,7 @@ def infer_valuetype(sme_type, example):
     if low in ('true', 'false', 'yes', 'no', 'on', 'off'):
         return 'Boolean'
     if _DTIME.match(ex): return 'dateTime'
+    if _DUR.match(ex): return 'Duration'
     if _DATE.match(ex): return 'Date'
     # 숫자? (예시 전체가 "숫자 [단위]"인 단일 수치만. "8/12/16 mm 피더"처럼 문장 속 수치는 문자열)
     um = _UNIT_FULL.match(ex)
@@ -250,7 +264,15 @@ def parse_dev_method(text):
     head_part = t.split('대상 장비/공정 특화')[0]
     mnum = _IDTA_NUM.search(head_part)
     if mnum: no = mnum.group(1)
-    return {'template': checked or 'unknown', 'template_name': name, 'idta_no': no}
+    # 템플릿 버전·발행일(지침: 서브모델마다 템플릿 버전과 발행일 기재). 숫자 버전이 아니면(예: 'IDTA 02048') 없음으로 둔다.
+    ver = None
+    mv = re.search(r'버전\s*[:：]\s*(?:Ver\.?\s*|v)?(\d+(?:\.\d+)+)', t)
+    if mv: ver = mv.group(1)
+    issued = None
+    mi = re.search(r'발행일\s*[:：]\s*(\d{4}[-./]\d{1,2}[-./]\d{1,2})', t)
+    if mi: issued = mi.group(1)
+    return {'template': checked or 'unknown', 'template_name': name, 'idta_no': no,
+            'version': ver, 'issued': issued}
 
 # ---------------- 메인 파싱 ----------------
 def _split_outside_parens(s):

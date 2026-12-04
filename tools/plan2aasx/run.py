@@ -5,7 +5,7 @@
                        ─[generate]→ AASX(.aasx/.json/.xml) ─[validate]→ 리포트(md/json)
 
 사용:
-    python run.py <계획서.hwp|.hwpx> [출력폴더]
+    python run.py <계획서.hwp|.hwpx> [출력폴더] [장비이미지] [--ver 0.0.1]
     (인자 없이 실행하면 파일 선택 창이 뜸 — .exe 배포용)
 
 .hwp 입력은 한컴 오피스가 설치된 Windows에서 PowerShell COM으로 .hwpx 변환.
@@ -101,7 +101,7 @@ def find_plan_attachments(plan_path, use_defaults=True):
     return out
 
 
-TOOL_VERSION = "1.1"
+TOOL_VERSION = "1.2.2"
 
 def _safe(s):
     """파일명 안전화(금지문자 제거, 공백→_)."""
@@ -121,7 +121,7 @@ def write_run_log(out_dir, log):
         return None
 
 
-def run(plan_path, out_dir=None, thumbnail=None, product_image=None, verbose=True):
+def run(plan_path, out_dir=None, thumbnail=None, product_image=None, verbose=True, model_version="0.0.1"):
     plan_path = os.path.abspath(plan_path)
     if not os.path.exists(plan_path):
         raise FileNotFoundError(plan_path)
@@ -137,6 +137,7 @@ def run(plan_path, out_dir=None, thumbnail=None, product_image=None, verbose=Tru
         "input_plan": os.path.basename(plan_path),
         "output_folder": out_dir,
         "equipment": {"name_ko": "", "name_en": "", "manager": "", "aas_name": ""},
+        "model_version": model_version, "guide": None,
         "status": "error", "gate": None, "critical": None, "major": None, "minor": None,
         "submodels": {"count": None, "list": []}, "concept_descriptions": None,
         "needs_review": {"count": 0, "items": []}, "error": None, "duration_sec": None,
@@ -185,7 +186,7 @@ def run(plan_path, out_dir=None, thumbnail=None, product_image=None, verbose=Tru
         if verbose: print("[3/4] AASX 생성...")
         aasx, gen = generate_aasx.generate(mapping, out_dir, thumbnail=thumbnail or product_image,
                                            product_image=product_image, attachments=attachments,
-                                           verbose=verbose)
+                                           verbose=verbose, model_version=model_version)
         if gen.get("aas_name"): log["equipment"]["aas_name"] = gen["aas_name"]
         log["submodels"] = {"count": gen.get("submodels"), "list": gen.get("submodel_list", [])}
         log["concept_descriptions"] = gen.get("cds")
@@ -194,7 +195,10 @@ def run(plan_path, out_dir=None, thumbnail=None, product_image=None, verbose=Tru
 
         # 4) 검증
         if verbose: print("[4/4] 검증 리포트...")
-        summary = validate_aasx.validate(aasx, needs_review=gen.get("needs_review"))
+        summary = validate_aasx.validate(aasx, needs_review=gen.get("needs_review"), mapping=mapping)
+        _g = summary.get("guide") or {}
+        if _g.get("counts"):
+            log["guide"] = {"counts": _g["counts"], "flow": {k: v for k, v in _g["flow"].items() if k != "full_chains"}}
         log.update({"status": "success", "gate": summary["gate"], "critical": summary["critical"],
                     "major": summary["major"], "minor": summary["minor"]})
         if summary.get("concept_descriptions") is not None:
@@ -212,6 +216,9 @@ def run(plan_path, out_dir=None, thumbnail=None, product_image=None, verbose=Tru
             if log_path: print(f"  실행로그: {log_path}")
             if summary.get("needs_review"):
                 print(f"  NEEDS_REVIEW(검토 필요) {len(summary['needs_review'])}건: 계획서를 고친 뒤 다시 변환하세요")
+            if _g.get("counts"):
+                c = _g["counts"]
+                print("  지침 점검: " + ", ".join(f"{k} {v}" for k, v in c.items()) + " (리포트의 '지침 점검' 칸, 게이트와 별개)")
             print("  ※ 최종 KOSMO/IDTA 검증기 통과는 검증기로 직접 확인하세요.")
             print("=" * 60)
         return summary
@@ -239,15 +246,22 @@ def _pick_file():
 
 
 def main():
-    if len(sys.argv) > 1:
-        plan = sys.argv[1]
-        out = sys.argv[2] if len(sys.argv) > 2 else None
-        img = sys.argv[3] if len(sys.argv) > 3 else None      # 선택: 장비 이미지 경로
-        run(plan, out, product_image=img)
+    args = sys.argv[1:]
+    ver = "0.0.1"
+    if "--ver" in args:                                         # 선택: 모델 버전(파일명 영문모델명_v0.0.0)
+        i = args.index("--ver")
+        if i + 1 >= len(args):
+            sys.exit("사용: run.py <계획서.hwp|.hwpx> [출력폴더] [장비이미지] [--ver 0.0.1]")
+        ver = args[i + 1]; del args[i:i + 2]
+    if args:
+        plan = args[0]
+        out = args[1] if len(args) > 1 else None
+        img = args[2] if len(args) > 2 else None              # 선택: 장비 이미지 경로
+        run(plan, out, product_image=img, model_version=ver)
     else:
         plan, ui = _pick_file()
         if not plan:
-            print("계획서 파일을 지정하세요:  run.py <계획서.hwp|.hwpx> [출력폴더] [장비이미지]")
+            print("계획서 파일을 지정하세요:  run.py <계획서.hwp|.hwpx> [출력폴더] [장비이미지] [--ver 0.0.1]")
             return
         img = None
         if ui:

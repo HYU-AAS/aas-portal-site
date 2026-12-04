@@ -71,6 +71,19 @@
       "submodel_semanticId": "https://admin-shell-io/idta/SubmodelTemplate/ProcessParameters/1/0",
       "template_path": "templates/ProcessParametersType.aasx",
       "_note": "IDTA 02031-1 V1.0 공식 템플릿·PDF 표2의 기재값(admin-shell-io)을 그대로 사용. 2026-09-15에 오타로 보고 admin-shell.io로 교정했으나, 10월 선제검토(EQ33·EQ36)가 공식 기재값이므로 오타로 판정하지 않는다고 확인해 원본으로 복원(2026-10-27)"
+    },
+    "ProcessVariablesForManufacturingKPICalculation": {
+      "aliases": [
+        "Process Variables for Manufacturing KPI Calculation",
+        "Process Variables for Manufacturing Key Performance Indicators",
+        "Process Variables for Manufacturing KPIs",
+        "PVM"
+      ],
+      "idta": "02066-1-0",
+      "sm_idShort": "ProcessVariablesForManufacturingKPICalculation",
+      "submodel_semanticId": "https://admin-shell.io/idta/SubmodelTemplate/ProcessVariablesForManufacturingKPICalculation/1/0",
+      "template_path": "templates/ProcessVariablesForManufacturingKPICalculation.aasx",
+      "_note": "IDTA 02066 Ver.1.0(2026-04-15) 공식 템플릿 원문. 공정 변수 SMC의 semanticId는 ISO 22400-2 IRI(w3id.org/hsu-aut), 하위 key·currentValue·comment는 admin-shell.io IRI. 모든 변수가 ZeroToOne이라 장비에 맞는 변수만 고르고 장비 특화 변수를 같은 형식으로 더할 수 있음(1.2.2)."
     }
   }
 }

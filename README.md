@@ -354,5 +354,5 @@
 
 | 도구 | 설명 |
 |---|---|
-| <a href="tools/plan2aasx">plan2aasx</a> | 개발계획서→AASX 변환 도구 |
+| <a href="tools/plan2aasx">plan2aasx</a> | 개발계획서→AASX 변환 도구 · [최신 배포](https://github.com/HYU-AAS/aas-portal-site/releases/tag/plan2aasx-v1.2.2) |
 | <a href="tools/semantic-id-search">시맨틱ID 검색 효율성 개선 도구</a> | ECLASS 단일·엑셀·음성·AASX 항목 검색, IRDI 확정과 AASX·JSON 출력 · [최신 배포](https://github.com/HYU-AAS/aas-portal-site/releases/tag/semantic-finder-v1.0) |

@@ -52,16 +52,16 @@ for k, info in IDTA_SEM.items():
     for a in [k] + info.get("aliases", []):
         _ALIAS[re.sub(r"\s+", "", a).lower()] = k
 
-_VT = {"String": dt.String, "Float": dt.Double, "Int": dt.Int, "Long": dt.Long, "Boolean": dt.Boolean,
+_VT = {"Duration": dt.Duration, "String": dt.String, "Float": dt.Double, "Int": dt.Int, "Long": dt.Long, "Boolean": dt.Boolean,
        "dateTime": dt.DateTime, "Date": dt.Date, "Range": dt.Double, "MLP": None, "File": None}
-IEC_DT = {"String": "STRING", "Float": "REAL_MEASURE", "Int": "INTEGER_COUNT", "Long": "INTEGER_COUNT", "Boolean": "BOOLEAN",
+IEC_DT = {"Duration": "STRING", "String": "STRING", "Float": "REAL_MEASURE", "Int": "INTEGER_COUNT", "Long": "INTEGER_COUNT", "Boolean": "BOOLEAN",
           "Date": "DATE", "dateTime": "TIMESTAMP", "Range": "REAL_MEASURE", "MLP": "STRING", "File": "STRING"}
 
 _PLACEHOLDER_PNG = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 
 # ---------------- 값 파싱 ----------------
-_NUM = re.compile(r"-?\d[\d,]*\.?\d*")
+_NUM = re.compile(r"-?\d[\d,]*\.?\d*(?:[eE][-+]?\d+)?")   # 1.2.1: 지수 표기(1.0E-7) 유지
 def _num(ex):
     if ex is None: return None
     s = str(ex).replace("±", "").replace(",", "")
@@ -87,6 +87,9 @@ def _cast(vt, ex):
         if vt is dt.Date:
             y, mo, d = [int(x) for x in re.findall(r"\d+", str(ex))[:3]]; return dt.Date(y, mo, d)
         if vt is dt.Boolean: return str(ex).strip().lower() in ("true", "1", "yes", "on")
+        if vt is dt.Duration:
+            from basyx.aas.model.datatypes import from_xsd as _fxd
+            return _fxd(str(ex).strip(), dt.Duration)
         if vt is dt.Int or vt is dt.Long:
             n = _num(ex); return (dt.Long(int(float(n))) if vt is dt.Long else int(float(n))) if n is not None else None
         if vt is dt.Double:
@@ -187,6 +190,8 @@ class Gen:
             if val is None and ex not in (None, ""):
                 vt, val = dt.String, str(ex)
             el = m.Property(id_short=ish, value_type=vt, value=val, semantic_id=sem, description=d)
+            if vt is dt.Duration:
+                el._p2a_text = str(ex).strip()   # 공식 자료형이 문자열이면 계획서 글자(PT24H) 그대로 되돌림
         if no_ids:
             el.id_short = None
         return el
@@ -308,6 +313,7 @@ def kosmo_normalize(store, aas_name, equip_en, unit_map=None):
         if s.startswith(NS + "/"): return True
         if "admin-shell.io" in s or "admin-shell-io" in s: return True
         if "eclass-cdp.com" in s: return True          # ECLASS-CDP 공식 IRI(예: Handover OrganizationShortName)
+        if s in _template_sems(): return True          # 번들 공식 템플릿 원문 IRI(예: PVM의 ISO 22400-2 w3id IRI, 1.2.2)
         if re.match(r"^\d{3,4}[-/]", s): return True   # IRDI (0112/2///..., 0173-1#...)
         return False
     used = {}   # sid -> (idShort, dataType, unit)
@@ -403,13 +409,64 @@ def kosmo_normalize(store, aas_name, equip_en, unit_map=None):
     return len(used)
 
 
-def fill_examples(store, equip_en):
-    """R24: 모든 value-bearing leaf에 예시값 필수. 빈 leaf에 타입·idShort 기반 비식별 합성 예시 채움.
-    (템플릿 로드된 DN/HD/FS/PdM 등 예시 없는 leaf 대상. File은 Type 템플릿 관례상 value=None 유지.)"""
+#  R24 대표 예시값(1.2.1, 2026-11-21 사용자 결정: 예시값은 넣되 이상한 값(1.0·1)은 넣지 않는다).
+#  계획서에 값이 없는 공식 템플릿 요소에, 장비와 무관한 공식 요소의 대표값을 넣는다. 단위는 공식 CD 기준.
+#  값이 함수면 같은 묶음(부모)의 다른 값에서 계산한다(예: 허용 최소·최대 전압 = 정격 전압 ±).
+def _sibling(parent, ish):
+    for c in (list(parent.value) if isinstance(parent, (m.SubmodelElementCollection, m.SubmodelElementList)) else []):
+        if c.id_short == ish and isinstance(c, m.Property) and c.value not in (None, ""):
+            return c.value
+    return None
+
+def _volt(parent, factor_dc, factor_ac):
+    rv = _sibling(parent, "RatedVoltage")
+    tv = str(_sibling(parent, "TypeOfVoltage") or "DC").upper()
+    try:
+        rv = float(rv) if rv is not None else 24.0
+    except Exception:
+        rv = 24.0
+    return round(rv * (factor_dc if "DC" in tv else factor_ac), 1)
+
+R24_DEFAULTS = {
+    # Functional Safety (IDTA 02014, IEC 62683) — 공식 CD 단위: 전압 V, 전류 mA, 시간 h, MTTFD 년, RDF %
+    "RatedVoltage": 24.0,
+    "MinimumRatedVoltage": lambda p: _volt(p, 0.85, 0.9),     # 24 V DC → 20.4 (IEC 61131-2), AC는 -10 %
+    "MaximumRatedVoltage": lambda p: _volt(p, 1.2, 1.1),      # 24 V DC → 28.8, AC는 +10 %
+    "RatedOperationalCurrent": 500.0,
+    "UsefulLifeInNumberOfOperations": 1000000.0,
+    "UsefulLifeInTimeInterval": 87600.0,                      # 10년
+    "ProofTestInterval": 8760.0,                              # 1년
+    "PFH": 1.0e-7,                                            # SIL2·PL d 범위
+    "MTTFD": 100,                                             # ISO 13849-1 '높음'(30년 이상)
+    "RDF": 50,                                                # 위험측 고장 비율 50 %
+    "B10D": 2000000.0,
+    "NumberOfFunctionalSafetySetsOfCharacteristics": 1,
+    # Predictive Maintenance (IDTA 02048)
+    "Skewness": 0.0,                                          # 대칭 분포
+    "MeanValue": None, "Standarddeviation": None,             # 장비마다 달라 계산할 근거 없음 → 기존 방식
+}
+R24_RANGE_DEFAULTS = {"DriftInfoAIModel": (0.0, 0.05), "ConfidenceInterval": None}
+
+
+def fill_examples(store, equip_en, filled=None):
+    """R24: 모든 value-bearing leaf에 예시값 필수. 빈 leaf에 예시값을 채운다.
+    공식 요소는 R24_DEFAULTS의 대표값(이상한 1.0·1 대신), 그 밖은 타입·idShort 기반 비식별 합성 예시.
+    (템플릿 로드된 DN/HD/FS/PdM 등 예시 없는 leaf 대상. File은 Type 템플릿 관례상 value=None 유지.)
+    filled: 리스트를 주면 대표값으로 채운 '요소=값'을 모은다(검토 목록용)."""
     import datetime as _d
-    def synth(el):
+    def synth(el, parent=None):
         ish = el.id_short or "Value"; low = ish.lower()
         vt = el.value_type
+        dv = R24_DEFAULTS.get(ish)
+        if dv is not None:
+            v = dv(parent) if callable(dv) else dv
+            if vt is dt.Boolean: v = bool(v)
+            elif vt in (dt.Int, dt.Integer, dt.Long, dt.Short): v = vt(int(v))
+            elif vt in (dt.Double, dt.Float, dt.Decimal): v = vt(v)
+            else: v = str(v)
+            if filled is not None:
+                filled.append(f"{ish}={v}")
+            return v
         if vt is dt.Boolean: return False
         if vt is dt.Int: return 1
         if vt is dt.Double: return 1.0
@@ -423,14 +480,14 @@ def fill_examples(store, equip_en):
         if any(k in low for k in ("id", "number", "code", "serial")): return f"EXAMPLE-{ish}"
         return f"Example {ish}"
     n = 0
-    def visit(el):
+    def visit(el, parent=None):
         nonlocal n
         if isinstance(el, m.SubmodelElementCollection):
-            for c in list(el.value): visit(c)
+            for c in list(el.value): visit(c, el)
         elif isinstance(el, m.SubmodelElementList):
-            for c in list(el.value): visit(c)
+            for c in list(el.value): visit(c, el)
         elif isinstance(el, m.Entity):
-            for c in list(el.statement): visit(c)
+            for c in list(el.statement): visit(c, el)
         elif isinstance(el, m.MultiLanguageProperty):
             if not el.value or len(el.value) == 0:
                 ish = el.id_short or "Value"
@@ -438,7 +495,11 @@ def fill_examples(store, equip_en):
         elif isinstance(el, m.Range):
             if el.min is None and el.max is None:
                 vt = getattr(el, "value_type", None)
-                if vt in (dt.Double, dt.Float, dt.Decimal): lo, hi = 0.0, 1.0
+                rd = R24_RANGE_DEFAULTS.get(el.id_short or "")
+                if rd and vt in (dt.Double, dt.Float, dt.Decimal):
+                    lo, hi = rd
+                    if filled is not None: filled.append(f"{el.id_short}={lo}~{hi}")
+                elif vt in (dt.Double, dt.Float, dt.Decimal): lo, hi = 0.0, 1.0
                 elif vt in (dt.Int, dt.Integer, dt.Long, dt.Short, dt.Byte): lo, hi = 0, 1
                 elif vt is dt.Date: lo, hi = dt.Date(2026, 1, 1), dt.Date(2026, 12, 31)
                 else: lo = hi = None   # 문자 등 범위에 부적합한 타입은 채우지 않음(크래시 방지)
@@ -447,7 +508,7 @@ def fill_examples(store, equip_en):
                     except Exception: pass
         elif isinstance(el, m.Property):
             if el.value is None or el.value == "":
-                try: el.value = synth(el); n += 1
+                try: el.value = synth(el, parent); n += 1
                 except Exception: pass
     for sm in [o for o in store if isinstance(o, Submodel)]:
         for e in sm.submodel_element: visit(e)
@@ -583,6 +644,7 @@ _CARD_TEMPLATES = {
     "TimeSeries": "templates/TimeSeriesData.aasx",
     "FunctionalSafety": "templates/FunctionalSafety.aasx",
     "PredictiveMaintenance": "templates/PredictiveMaintenance.aasx",
+    "ProcessVariablesForManufacturingKPICalculation": "templates/ProcessVariablesForManufacturingKPICalculation.aasx",
 }
 def _card_qual(el):
     for q in (getattr(el, "qualifier", None) or []):
@@ -662,13 +724,16 @@ def apply_cardinality(store, verbose=True):
 
 
 _TMPL_VT_CACHE = None
+_TMPL_VT_PAIR = {}
+_TMPL_SEMS = set()
 def _template_valuetypes():
     """번들 공식 템플릿의 Property semanticId → valueType (공식 자료형 원본, provenance)."""
     global _TMPL_VT_CACHE
     if _TMPL_VT_CACHE is not None:
         return _TMPL_VT_CACHE
     import glob as _glob
-    by_sem = {}
+    by_sem, by_pair, mixed = {}, {}, set()
+    global _TMPL_VT_PAIR, _TMPL_SEMS
     for tmpl in _glob.glob(os.path.join(_res("templates"), "*.aasx")):
         st = DictObjectStore()
         try:
@@ -677,17 +742,32 @@ def _template_valuetypes():
         except Exception:
             continue
         def walk(e):
+            ps = e.semantic_id.key[0].value if (getattr(e, "semantic_id", None) and e.semantic_id.key) else None
             for c in _children(e):
+                if getattr(c, "semantic_id", None) and c.semantic_id.key:
+                    _TMPL_SEMS.add(c.semantic_id.key[0].value)
                 if isinstance(c, m.Property) and getattr(c, "semantic_id", None) and c.semantic_id.key:
                     s = c.semantic_id.key[0].value
                     if "sample.com" not in s and "SMT/General/Arbitrary" not in s:
+                        if s in by_sem and by_sem[s] is not c.value_type:
+                            mixed.add(s)
                         by_sem.setdefault(s, c.value_type)
+                        by_pair.setdefault((ps, s), c.value_type)
                 walk(c)
         for s in st:
             if isinstance(s, Submodel):
                 walk(s)
+    for s in mixed:          # 부모에 따라 자료형이 다른 semanticId는 부모 짝으로만 판단
+        by_sem.pop(s, None)
+    _TMPL_VT_PAIR = by_pair
     _TMPL_VT_CACHE = by_sem
     return by_sem
+
+
+def _template_sems():
+    """번들 공식 템플릿에 나오는 요소 semanticId 전부(공식 원본 보존 판단용, 1.2.2)."""
+    _template_valuetypes()
+    return _TMPL_SEMS
 
 
 def _convert_value(val, to_vt):
@@ -734,12 +814,15 @@ def align_template_valuetypes(store, needs_review=None, verbose=True):
     n = 0
     def walk(e):
         nonlocal n
+        ps = e.semantic_id.key[0].value if (getattr(e, "semantic_id", None) and e.semantic_id.key) else None
         for c in _children(e):
             if isinstance(c, m.Property) and getattr(c, "semantic_id", None) and c.semantic_id.key:
-                tvt = by_sem.get(c.semantic_id.key[0].value)
+                s0 = c.semantic_id.key[0].value
+                tvt = _TMPL_VT_PAIR.get((ps, s0)) or by_sem.get(s0)
                 if tvt is not None and tvt is not c.value_type:
                     try:
-                        nv = _convert_value(c.value, tvt)
+                        src = getattr(c, "_p2a_text", None)
+                        nv = src if (tvt is dt.String and src) else _convert_value(c.value, tvt)
                         c.value_type = tvt
                         c.value = nv
                         n += 1
@@ -847,7 +930,7 @@ def overlay_template(tmpl_els, plan_nodes, needs_review=None):
                 elif isinstance(c, m.Property):
                     raw = ex
                     if c.value_type not in (dt.String,):
-                        mnum = re.match(r"^\s*([-±]?\s*\d[\d,]*(?:\.\d+)?)", str(ex))
+                        mnum = re.match(r"^\s*([-±]?\s*\d[\d,]*(?:\.\d+)?(?:[eE][-+]?\d+)?)", str(ex))   # 1.2.1: 지수 표기 유지
                         if c.value_type in (dt.Double, dt.Float, dt.Decimal, dt.Long, dt.Int, dt.Integer, dt.Short) and mnum:
                             raw = mnum.group(1).replace("±", "").replace(" ", "")
                     c.value = _convert_value(raw, c.value_type)
@@ -970,6 +1053,45 @@ def refine_std_examples(store, aas_name, verbose=True, equip_ko=None, equip_en=N
     n += neutralize_nameplate_samples(store, aas_name, equip_en or aas_name, equip_ko)
     if verbose and n:
         print(f"표준 예시 대표값 채움: {n}개")
+    return n
+
+
+def refine_td_examples(store, equip_en, needs_review=None, verbose=True):
+    """1.2.1: Technical Data의 GeneralInformation·ProductClassifications에 남은 R24 일반 견본(Example X, EXAMPLE-X)을
+    Nameplate 대표값과 같은 비식별 값으로 바꾼다. 분류 코드(ProductClassId·ProductClassCodedName)는 지어내지 않고 검토로 남긴다."""
+    def is_ph(v):
+        return isinstance(v, str) and (v.startswith("Example ") or v.startswith("EXAMPLE-") or "/example/" in v)
+    REP = {"ManufacturerName": "ExampleCompany Co., Ltd.", "ManufacturerArticleNumber": "ART-1000",
+           "ManufacturerOrderCode": "ORDER-1000", "ClassificationSystem": "ECLASS",
+           "ClassificationSystemUrl": "https://eclass.eu"}
+    n, codes = 0, []
+    def walk(el, eclass):
+        nonlocal n
+        kids = list(el.submodel_element) if isinstance(el, Submodel) else (
+            list(el.value) if isinstance(el, (m.SubmodelElementCollection, m.SubmodelElementList)) else [])
+        # 같은 묶음의 ClassificationSystem이 견본이었으면 버전도 견본(1.0) → ECLASS 16.0
+        ph_sys = any(isinstance(c, m.Property) and c.id_short == "ClassificationSystem" and is_ph(c.value) for c in kids)
+        for c in kids:
+            ish = c.id_short or ""
+            if isinstance(c, m.Property):
+                if ish in REP and is_ph(c.value):
+                    c.value = REP[ish]; n += 1
+                elif ish == "ClassificationSystemVersion" and ph_sys and c.value in ("1.0", "", None):
+                    c.value = "16.0"; n += 1
+                elif ish in ("ProductClassId", "ProductClassCodedName") and is_ph(c.value):
+                    codes.append(ish)
+            elif isinstance(c, m.MultiLanguageProperty) and ish == "ManufacturerProductDesignation":
+                cur = c.value.get("en") if c.value else None
+                if not c.value or is_ph(cur):
+                    c.value = m.MultiLanguageTextType({"en": equip_en}); n += 1
+            walk(c, eclass)
+    for sm in [o for o in store if isinstance(o, Submodel) and o.id_short == "TechnicalData"]:
+        walk(sm, False)
+    if codes and needs_review is not None:
+        needs_review.append("TechnicalData 제품 분류 코드(" + ", ".join(sorted(set(codes)))
+                            + "): 계획서에 없어 견본 그대로임. ECLASS 사전에서 실제 분류 코드를 찾아 계획서에 적기(코드는 지어내지 않음)")
+    if verbose and n:
+        print(f"Technical Data 견본값 정리: {n}개")
     return n
 
 
@@ -1496,14 +1618,38 @@ class _OrderedRefs(list):
             self.remove(x)
 
 
-def generate(mapping, out_dir, thumbnail=None, product_image=None, attachments=None, verbose=True):
+MODEL_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
+
+
+def prune_unused_cds(store, verbose=True):
+    """어떤 요소도 참조하지 않는 ConceptDescription을 뺀다(2026-11-17 점검 지침: 템플릿에서 지운 요소의 정의를 남기지 않음).
+    선제검토 #77로 일부러 넣는 '같은 idShort의 공식 원본 CD'는 남긴다. 남은 CD의 내용은 바꾸지 않는다."""
+    import guideline_check
+    keep = {a for gap in _OFFICIAL_NO_CD.values() for a in gap[2]}
+    gone = [(cid, ish) for cid, ish in guideline_check.unused_cds(store) if cid not in keep]
+    by_id = {o.id: o for o in store if isinstance(o, ConceptDescription)}
+    for cid, _ in gone:
+        store.discard(by_id[cid])
+    if verbose:
+        names = ", ".join(str(i) for _, i in gone[:8]) + (" 외" if len(gone) > 8 else "")
+        print(f"쓰이지 않는 ConceptDescription 정리: {len(gone)}개" + (f" ({names})" if gone else ""))
+    return [i for _, i in gone]
+
+
+def generate(mapping, out_dir, thumbnail=None, product_image=None, attachments=None, verbose=True,
+             model_version="0.0.1"):
     equip = mapping.get("equipment", {})
     aas_name = mapping.get("aas_name") or _camel(equip.get("name_en", "Equipment"))
     equip_en = equip.get("name_en") or aas_name
-    # 출력 파일명은 사람이 식별하기 쉽게 한글 장비명 우선(없으면 aas_name). IRI는 aas_name(ASCII) 사용.
-    _fn = (equip.get("name_ko") or "").strip() or aas_name
-    file_name = re.sub(r'[\\/:*?"<>|]+', '', _fn).replace(' ', '_').strip('_') or aas_name
+    # 출력 파일명: 영문모델명_v0.0.0 (2026-11-17 점검 지침 4.3: 한글, _AAS_, 대문자 V, 날짜 접미 쓰지 않음).
+    model_version = str(model_version or "0.0.1").strip().lstrip("vV")
+    if not MODEL_VERSION_RE.match(model_version):
+        raise ValueError(f"모델 버전은 0.0.1처럼 숫자 세 자리여야 합니다: {model_version}")
+    file_name = f"{aas_name}_v{model_version}"
     g = Gen(aas_name, equip_en)
+    if aas_name == "Equipment":
+        g.needs_review.append("영문 장비명: 계획서에서 영문 장비명을 찾지 못해 모델 이름과 파일명이 Equipment로 됨. "
+                              "계획서 장비명에 영문을 적고 다시 변환")
     store = DictObjectStore()
     sm_refs = []
     # 계획서에서 단위 수집(측정형 CD 단위용)
@@ -1585,11 +1731,16 @@ def generate(mapping, out_dir, thumbnail=None, product_image=None, attachments=N
     strip_sample_elements(store, verbose)   # #74: IDTA 샘플 요소(Arbitrary*) 제거
     align_template_valuetypes(store, g.needs_review, verbose)   # #72·#73: 공식 템플릿 자료형 정합
     restore_template_container_sems(store, g.needs_review, verbose)   # #71: 공식 컨테이너 semanticId 복원
-    n_ex = fill_examples(store, equip_en)
+    _r24 = []
+    n_ex = fill_examples(store, equip_en, _r24)
     if verbose and n_ex:
-        print(f"빈 leaf 예시 자동채움(R24): {n_ex}개")
+        print(f"빈 leaf 예시 자동채움(R24): {n_ex}개" + (f", 그중 공식 요소 대표값 {len(_r24)}개" if _r24 else ""))
+    if _r24:
+        g.needs_review.append("자동 예시값(R24): 계획서에 값이 없어 공식 요소 대표값을 넣음 - "
+                              + ", ".join(_r24) + ". 장비 자료로 확인해 계획서에 적고 다시 변환")
     refine_std_examples(store, aas_name, verbose,
                         equip_ko=(equip.get("name_ko") or None), equip_en=equip_en)   # #75: placeholder 정리
+    refine_td_examples(store, equip_en, g.needs_review, verbose)                           # 1.2.1: TD 견본값 정리
     # 파일 연결(장비 대표 이미지·첨부 파일) 후 빈 선택 File 정리. CD 생성 전에 해서 지운 요소의 CD가 남지 않게 한다.
     _embed_product_image(store, fstore, aas_name, product_image or thumbnail, verbose)
     attach_files(store, fstore, aas_name, attachments, g.needs_review, verbose)        # 선제검토 #64·#65
@@ -1618,6 +1769,7 @@ def generate(mapping, out_dir, thumbnail=None, product_image=None, attachments=N
 
     # 공식 템플릿 CD는 배포 원본 그대로(생성기가 만든 CD를 원본으로 교체, 선제검토 #68·#69). 마지막에 수행.
     restore_official_cds(store, verbose)
+    pruned = prune_unused_cds(store, verbose)
 
     # NEEDS_REVIEW 정확화: 빌드 때 '자체정의로 대체'로 메모됐으나 최종적으로 공식 semanticId(IRDI/IDTA/ECLASS)로
     # 복원된 항목은 제외(허위 경보 제거). 진짜 자체정의(표준 없는 장비특화 그룹)만 남긴다.
@@ -1660,7 +1812,7 @@ def generate(mapping, out_dir, thumbnail=None, product_image=None, attachments=N
     if verbose:
         print(f"round-trip OK: 재파싱 {len(s2)}객체 · Submodel {sum(1 for o in s2 if isinstance(o,Submodel))} · assetKind {ak}")
     return base + ".aasx", {"submodels": nsub, "cds": ncd, "needs_review": g.needs_review,
-                            "file_name": file_name, "aas_name": aas_name,
+                            "file_name": file_name, "aas_name": aas_name, "pruned_cds": pruned,
                             "submodel_list": [s.id_short for s in store if isinstance(s, Submodel)]}
 
 

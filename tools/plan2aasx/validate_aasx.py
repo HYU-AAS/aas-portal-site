@@ -47,7 +47,7 @@ def _iter(el):
         yield from _iter(c)
 
 
-def validate(aasx_path, needs_review=None):
+def validate(aasx_path, needs_review=None, mapping=None):
     R = []  # (rule, sev, ok, detail)
     def add(rule, sev, ok, detail=""):
         R.append({"rule": rule, "severity": sev, "ok": bool(ok), "detail": detail})
@@ -220,10 +220,19 @@ def validate(aasx_path, needs_review=None):
     add("m3 필수 File 값", "Minor", not req_empty,
         "필수 File 모두 파일 연결" if not req_empty else f"파일 없는 필수 File {len(req_empty)}: {req_empty[:5]}")
 
-    return _finish(R, aasx_path, needs_review, store)
+    # 지침 점검(2026-11-17 점검 결과와 수정 지침). 게이트와 별개로 보고만 한다.
+    guide = None
+    try:
+        import guideline_check
+        keep = {a for g in gaps.values() for a in g[2]}
+        guide = guideline_check.analyze(store, aasx_path, mapping=mapping, keep_cds=keep)
+    except Exception as e:
+        guide = {"error": f"{type(e).__name__}: {e}"}
+
+    return _finish(R, aasx_path, needs_review, store, guide)
 
 
-def _finish(R, aasx_path, needs_review, store=None):
+def _finish(R, aasx_path, needs_review, store=None, guide=None):
     crit = sum(1 for x in R if x["severity"] == "Critical" and not x["ok"])
     maj = sum(1 for x in R if x["severity"] == "Major" and not x["ok"])
     mino = sum(1 for x in R if x["severity"] == "Minor" and not x["ok"])
@@ -233,6 +242,8 @@ def _finish(R, aasx_path, needs_review, store=None):
     summary = {"gate": gate, "critical": crit, "major": maj, "minor": mino,
                "submodels": nsub, "concept_descriptions": ncd,
                "needs_review": needs_review or [], "checks": R, "aasx": aasx_path}
+    if guide is not None:
+        summary["guide"] = guide
 
     base = os.path.splitext(aasx_path)[0]
     with open(base + "_validation.json", "w", encoding="utf-8") as f:
@@ -252,6 +263,11 @@ def _finish(R, aasx_path, needs_review, store=None):
         L.append(f"\n## NEEDS_REVIEW ({len(needs_review)}) — 사람 검토 필요(계획서를 고친 뒤 다시 변환)")
         for r in needs_review:
             L.append(f"- {r}")
+    if guide and "error" not in guide:
+        import guideline_check
+        L += guideline_check.report_lines(guide)
+    elif guide:
+        L.append(f"\n## 지침 점검\n- 점검 실패: {guide['error']}")
     with open(base + "_validation.md", "w", encoding="utf-8") as f:
         f.write("\n".join(L))
     return summary

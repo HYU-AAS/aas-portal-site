@@ -8,7 +8,7 @@ HERE = SPECPATH  # 이 spec 파일이 있는 폴더(PyInstaller가 넣어 줌)
 
 datas = [(os.path.join(HERE, 'idta_semantics.json'), '.'), (os.path.join(HERE, 'ko_descriptions.json'), '.'), (os.path.join(HERE, 'templates'), 'templates')]
 binaries = []
-hiddenimports = ['parse_plan', 'generate_aasx', 'validate_aasx', 'run']
+hiddenimports = ['parse_plan', 'generate_aasx', 'validate_aasx', 'guideline_check', 'run']
 datas += collect_data_files('basyx')
 hiddenimports += collect_submodules('basyx')
 tmp_ret = collect_all('pyecma376_2')
